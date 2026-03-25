@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Интерактивное видео</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              base: '#09090b',
+              panel: '#111827',
+              panelSoft: '#1f2937',
+              accent: '#7c3aed',
+              accentSoft: '#2563eb',
+            },
+          },
+        },
+      };
+    </script>
+  </head>
+  <body class="min-h-screen bg-base text-slate-100">
+    <div id="app" class="mx-auto flex min-h-screen max-w-7xl flex-col px-4 py-4 sm:px-6 lg:px-8">
+      <header class="mb-4 rounded-2xl border border-slate-800 bg-panel/90 px-4 py-3 shadow-xl backdrop-blur">
+        <div class="flex items-center justify-between gap-4">
+          <div>
+            <h1 class="text-lg font-bold tracking-tight sm:text-2xl">Интерактивное видео</h1>
+            <p class="text-xs text-slate-400 sm:text-sm">Шаблон для обучения с повторным закреплением</p>
+          </div>
+          <div class="rounded-full bg-slate-800/90 px-4 py-2 text-sm font-semibold text-slate-200" id="progressText">
+            1 из 4
+          </div>
+        </div>
+      </header>
+
+      <main id="learningScreen" class="flex-1">
+        <div class="grid h-full gap-4 lg:grid-cols-[2fr_1fr]">
+          <section class="group relative overflow-hidden rounded-2xl border border-slate-800 bg-panel shadow-2xl">
+            <div class="absolute inset-0 hidden animate-pulse bg-gradient-to-br from-accent/10 to-accentSoft/10" id="mediaLoading"></div>
+            <div id="mediaContainer" class="relative h-[48vh] min-h-[300px] w-full bg-black sm:h-[58vh]"></div>
+            <div class="pointer-events-none absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/85 via-black/60 to-transparent p-4 sm:p-6">
+              <p id="subtitleText" class="text-base font-semibold leading-relaxed text-white drop-shadow sm:text-xl"></p>
+            </div>
+          </section>
+
+          <aside class="flex flex-col rounded-2xl border border-slate-800 bg-panel px-4 py-4 shadow-2xl sm:px-5">
+            <div class="mb-4">
+              <h2 class="text-lg font-semibold text-slate-100">Проверьте понимание</h2>
+              <p id="quizQuestion" class="mt-2 text-sm text-slate-300"></p>
+            </div>
+            <div id="quizContainer" class="flex-1 space-y-3"></div>
+            <div id="feedback" class="mt-4 min-h-7 rounded-lg px-3 py-2 text-sm font-medium"></div>
+          </aside>
+        </div>
+      </main>
+
+      <section
+        id="completionScreen"
+        class="hidden flex-1 flex-col items-center justify-center rounded-2xl border border-slate-800 bg-panel p-8 text-center shadow-2xl"
+      >
+        <div class="mb-6 inline-flex h-20 w-20 items-center justify-center rounded-full bg-accent/20 text-4xl">🎉</div>
+        <h2 class="text-2xl font-bold sm:text-3xl">Обучение завершено!</h2>
+        <p class="mt-3 max-w-xl text-slate-300">
+          Вы прошли все слайды интерактивного урока. Можно начать заново и повторить материал.
+        </p>
+        <button
+          id="restartButton"
+          class="mt-8 rounded-xl bg-gradient-to-r from-accent to-accentSoft px-6 py-3 text-lg font-semibold text-white shadow-lg transition hover:scale-[1.02] hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-accent/70"
+          type="button"
+        >
+          Начать заново
+        </button>
+      </section>
+
+      <footer class="mt-4">
+        <button
+          id="continueButton"
+          type="button"
+          disabled
+          class="w-full rounded-2xl bg-gradient-to-r from-accent to-accentSoft px-6 py-4 text-lg font-bold text-white shadow-xl transition-all disabled:cursor-not-allowed disabled:opacity-40 enabled:hover:scale-[1.01] enabled:hover:brightness-110"
+        >
+          Продолжить
+        </button>
+      </footer>
+    </div>
+
+    <script>
+      (() => {
+        const SLIDES = [
+          {
+            id: 1,
+            mediaType: 'video',
+            mediaSrc: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
+            narration:
+              'Слайд один. Внимательно посмотрите фрагмент видео Big Buck Bunny. После просмотра ответьте на вопрос по содержанию.',
+            quiz: {
+              type: 'multiple-choice',
+              question: 'Какой тип медиа показан на этом слайде?',
+              options: ['Изображение', 'Видео', 'Текстовый документ'],
+              correctAnswer: 'Видео',
+            },
+          },
+          {
+            id: 2,
+            mediaType: 'image',
+            mediaSrc:
+              'https://images.unsplash.com/photo-1469474968028-56623f02e42e?auto=format&fit=crop&w=1400&q=80',
+            narration:
+              'Слайд два. Это статичное изображение для анализа деталей. Выберите все корректные утверждения по формату задания.',
+            quiz: {
+              type: 'checkbox',
+              question: 'Какие утверждения верны для этого слайда?',
+              options: ['Это изображение', 'Нужно ждать окончания видео', 'Можно отвечать сразу после загрузки'],
+              correctAnswer: ['Это изображение', 'Можно отвечать сразу после загрузки'],
+            },
+          },
+          {
+            id: 3,
+            mediaType: 'video',
+            mediaSrc: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4',
+            narration:
+              'Слайд три. После просмотра введите точный ответ. Такой формат полезен, когда нужно проверить запоминание ключевого термина.',
+            quiz: {
+              type: 'input',
+              question: 'Введите одним словом: какой формат задания на этом слайде?',
+              correctAnswer: 'ввод',
+            },
+          },
+          {
+            id: 4,
+            mediaType: 'image',
+            mediaSrc:
+              'https://images.unsplash.com/photo-1515879218367-8466d910aaa4?auto=format&fit=crop&w=1400&q=80',
+            narration:
+              'Финальный слайд. Отличная работа! Подтвердите, что вы успешно дошли до завершения урока.',
+            quiz: {
+              type: 'multiple-choice',
+              question: 'Что означает этот слайд?',
+              options: ['Начало урока', 'Завершение и поздравление', 'Ошибка загрузки'],
+              correctAnswer: 'Завершение и поздравление',
+            },
+          },
+        ];
+
+        const state = {
+          currentSlideIndex: 0,
+          canInteractWithQuiz: false,
+          selectedOptions: [],
+          selectedSingleOption: null,
+          inputValue: '',
+          speechVoice: null,
+          currentUtterance: null,
+          currentMediaElement: null,
+        };
+
+        const elements = {
+          progressText: document.getElementById('progressText'),
+          mediaContainer: document.getElementById('mediaContainer'),
+          subtitleText: document.getElementById('subtitleText'),
+          quizQuestion: document.getElementById('quizQuestion'),
+          quizContainer: document.getElementById('quizContainer'),
+          feedback: document.getElementById('feedback'),
+          continueButton: document.getElementById('continueButton'),
+          completionScreen: document.getElementById('completionScreen'),
+          learningScreen: document.getElementById('learningScreen'),
+          restartButton: document.getElementById('restartButton'),
+          mediaLoading: document.getElementById('mediaLoading'),
+        };
+
+        const normalize = (value) => String(value).trim().toLowerCase();
+
+        function setFeedback(text, type = 'neutral') {
+          const classMap = {
+            neutral: 'bg-slate-800 text-slate-300',
+            success: 'bg-emerald-900/40 text-emerald-300',
+            error: 'bg-red-900/40 text-red-300',
+            info: 'bg-blue-900/40 text-blue-300',
+          };
+          elements.feedback.className = `mt-4 min-h-7 rounded-lg px-3 py-2 text-sm font-medium transition ${classMap[type]}`;
+          elements.feedback.textContent = text;
+        }
+
+        function stopCurrentMediaAndSpeech() {
+          speechSynthesis.cancel();
+          if (state.currentMediaElement && state.currentMediaElement.tagName === 'VIDEO') {
+            state.currentMediaElement.pause();
+            state.currentMediaElement.currentTime = 0;
+            state.currentMediaElement.src = state.currentMediaElement.src;
+          }
+          state.currentMediaElement = null;
+          state.currentUtterance = null;
+        }
+
+        function getRussianVoice() {
+          const voices = speechSynthesis.getVoices();
+          const exactVoice = voices.find((voice) => voice.lang === 'ru-RU');
+          if (exactVoice) return exactVoice;
+          return voices.find((voice) => voice.lang.toLowerCase().startsWith('ru')) || null;
+        }
+
+        function speakNarration(text) {
+          if (!text) return;
+          speechSynthesis.cancel();
+          const utterance = new SpeechSynthesisUtterance(text);
+          utterance.lang = 'ru-RU';
+          utterance.rate = 1;
+          utterance.pitch = 1;
+          if (!state.speechVoice) state.speechVoice = getRussianVoice();
+          if (state.speechVoice) utterance.voice = state.speechVoice;
+          state.currentUtterance = utterance;
+          speechSynthesis.speak(utterance);
+        }
+
+        function resetQuizState() {
+          state.canInteractWithQuiz = false;
+          state.selectedOptions = [];
+          state.selectedSingleOption = null;
+          state.inputValue = '';
+          elements.continueButton.disabled = true;
+        }
+
+        function updateInteractivityUI() {
+          const controls = elements.quizContainer.querySelectorAll('button, input');
+          controls.forEach((control) => {
+            control.disabled = !state.canInteractWithQuiz;
+            control.classList.toggle('opacity-50', !state.canInteractWithQuiz);
+            control.classList.toggle('cursor-not-allowed', !state.canInteractWithQuiz);
+          });
+        }
+
+        function buildMedia(slide) {
+          elements.mediaContainer.innerHTML = '';
+          elements.mediaLoading.classList.remove('hidden');
+
+          if (slide.mediaType === 'video') {
+            const video = document.createElement('video');
+            video.src = slide.mediaSrc;
+            video.className = 'h-full w-full object-cover';
+            video.controls = true;
+            video.autoplay = true;
+            video.playsInline = true;
+            video.preload = 'auto';
+            video.addEventListener('canplay', () => {
+              elements.mediaLoading.classList.add('hidden');
+            });
+            video.addEventListener('ended', () => {
+              state.canInteractWithQuiz = true;
+              updateInteractivityUI();
+              setFeedback('Видео просмотрено. Теперь можно ответить на вопрос.', 'info');
+            });
+            video.addEventListener('error', () => {
+              setFeedback('Не удалось загрузить видео. Попробуйте перезапустить слайд.', 'error');
+            });
+
+            elements.mediaContainer.appendChild(video);
+            state.currentMediaElement = video;
+
+            const playPromise = video.play();
+            if (playPromise?.catch) {
+              playPromise.catch(() => {
+                setFeedback('Автовоспроизведение заблокировано браузером. Нажмите Play вручную.', 'info');
+              });
+            }
+            return;
+          }
+
+          const image = document.createElement('img');
+          image.src = slide.mediaSrc;
+          image.alt = 'Иллюстрация слайда';
+          image.className = 'h-full w-full object-cover';
+          image.loading = 'eager';
+          image.addEventListener('load', () => {
+            elements.mediaLoading.classList.add('hidden');
+            state.canInteractWithQuiz = true;
+            updateInteractivityUI();
+          });
+          image.addEventListener('error', () => {
+            elements.mediaLoading.classList.add('hidden');
+            setFeedback('Изображение недоступно. Проверьте URL медиа.', 'error');
+          });
+
+          elements.mediaContainer.appendChild(image);
+          state.currentMediaElement = image;
+        }
+
+        function isAnswerCorrect(slide) {
+          const quiz = slide.quiz;
+          if (quiz.type === 'multiple-choice') {
+            return state.selectedSingleOption === quiz.correctAnswer;
+          }
+
+          if (quiz.type === 'checkbox') {
+            const selected = [...state.selectedOptions].sort();
+            const expected = [...quiz.correctAnswer].sort();
+            return JSON.stringify(selected) === JSON.stringify(expected);
+          }
+
+          if (quiz.type === 'input') {
+            return normalize(state.inputValue) === normalize(quiz.correctAnswer);
+          }
+
+          return false;
+        }
+
+        function rerunSlideForRetry() {
+          const current = state.currentSlideIndex;
+          setFeedback('Ответ неверный. Материал запускается повторно, попробуйте ещё раз.', 'error');
+          window.setTimeout(() => showSlide(current), 1200);
+        }
+
+        function validateAnswer() {
+          if (!state.canInteractWithQuiz) {
+            setFeedback('Сначала полностью изучите материал слайда.', 'info');
+            return;
+          }
+
+          const slide = SLIDES[state.currentSlideIndex];
+          const correct = isAnswerCorrect(slide);
+
+          if (correct) {
+            elements.continueButton.disabled = false;
+            setFeedback('Верно! Нажмите «Продолжить».', 'success');
+            return;
+          }
+
+          elements.continueButton.disabled = true;
+          rerunSlideForRetry();
+        }
+
+        function createChoiceButton(optionText) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className =
+            'w-full rounded-xl border border-slate-700 bg-slate-900/80 px-4 py-3 text-left text-base font-medium text-slate-200 transition hover:border-accent hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-accent/60';
+          button.textContent = optionText;
+          button.addEventListener('click', () => {
+            if (!state.canInteractWithQuiz) return;
+            state.selectedSingleOption = optionText;
+            const allButtons = elements.quizContainer.querySelectorAll('[data-choice]');
+            allButtons.forEach((item) => {
+              item.classList.remove('border-accent', 'bg-accent/20');
+            });
+            button.classList.add('border-accent', 'bg-accent/20');
+            validateAnswer();
+          });
+          button.dataset.choice = 'true';
+          return button;
+        }
+
+        function createCheckboxOption(optionText) {
+          const label = document.createElement('label');
+          label.className =
+            'flex cursor-pointer items-center gap-3 rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-3 transition hover:border-accent';
+
+          const checkbox = document.createElement('input');
+          checkbox.type = 'checkbox';
+          checkbox.className = 'h-5 w-5 rounded border-slate-600 bg-slate-800 text-accent focus:ring-accent';
+          checkbox.addEventListener('change', () => {
+            if (!state.canInteractWithQuiz) return;
+            if (checkbox.checked) {
+              state.selectedOptions.push(optionText);
+            } else {
+              state.selectedOptions = state.selectedOptions.filter((value) => value !== optionText);
+            }
+            validateAnswer();
+          });
+
+          const text = document.createElement('span');
+          text.className = 'text-sm font-medium text-slate-100 sm:text-base';
+          text.textContent = optionText;
+
+          label.append(checkbox, text);
+          return label;
+        }
+
+        function createInputField() {
+          const wrapper = document.createElement('div');
+          wrapper.className = 'space-y-3';
+
+          const input = document.createElement('input');
+          input.type = 'text';
+          input.placeholder = 'Введите ответ...';
+          input.className =
+            'w-full rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-base text-slate-100 placeholder:text-slate-500 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/50';
+
+          input.addEventListener('input', (event) => {
+            if (!state.canInteractWithQuiz) return;
+            state.inputValue = event.target.value;
+          });
+
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className =
+            'rounded-xl bg-slate-800 px-4 py-2 text-sm font-semibold text-slate-100 transition hover:bg-slate-700 focus:outline-none focus:ring-2 focus:ring-accent/60';
+          button.textContent = 'Проверить ответ';
+          button.addEventListener('click', validateAnswer);
+
+          wrapper.append(input, button);
+          return wrapper;
+        }
+
+        function buildQuiz(slide) {
+          elements.quizContainer.innerHTML = '';
+          elements.quizQuestion.textContent = slide.quiz.question;
+
+          if (slide.quiz.type === 'multiple-choice') {
+            slide.quiz.options.forEach((option) => {
+              elements.quizContainer.appendChild(createChoiceButton(option));
+            });
+          }
+
+          if (slide.quiz.type === 'checkbox') {
+            slide.quiz.options.forEach((option) => {
+              elements.quizContainer.appendChild(createCheckboxOption(option));
+            });
+          }
+
+          if (slide.quiz.type === 'input') {
+            elements.quizContainer.appendChild(createInputField());
+          }
+
+          updateInteractivityUI();
+        }
+
+        function showCompletion() {
+          stopCurrentMediaAndSpeech();
+          elements.learningScreen.classList.add('hidden');
+          elements.completionScreen.classList.remove('hidden');
+          elements.continueButton.classList.add('hidden');
+          elements.progressText.textContent = `${SLIDES.length} из ${SLIDES.length}`;
+        }
+
+        function showSlide(index) {
+          if (index < 0 || index >= SLIDES.length) return;
+
+          stopCurrentMediaAndSpeech();
+          resetQuizState();
+
+          state.currentSlideIndex = index;
+          const slide = SLIDES[index];
+
+          elements.learningScreen.classList.remove('hidden');
+          elements.completionScreen.classList.add('hidden');
+          elements.continueButton.classList.remove('hidden');
+          elements.progressText.textContent = `${index + 1} из ${SLIDES.length}`;
+
+          elements.subtitleText.textContent = slide.narration || '';
+          setFeedback(
+            slide.mediaType === 'video'
+              ? 'Дождитесь завершения видео, затем ответьте на вопрос.'
+              : 'Изучите изображение и ответьте на вопрос.',
+            'neutral'
+          );
+
+          buildMedia(slide);
+          buildQuiz(slide);
+          speakNarration(slide.narration);
+
+          requestAnimationFrame(() => {
+            elements.mediaContainer.classList.add('opacity-100', 'translate-y-0');
+          });
+        }
+
+        function goToNextStep() {
+          if (elements.continueButton.disabled) return;
+          const nextSlideIndex = state.currentSlideIndex + 1;
+          if (nextSlideIndex >= SLIDES.length) {
+            showCompletion();
+            return;
+          }
+          showSlide(nextSlideIndex);
+        }
+
+        function restartFlow() {
+          showSlide(0);
+        }
+
+        function init() {
+          elements.continueButton.addEventListener('click', goToNextStep);
+          elements.restartButton.addEventListener('click', restartFlow);
+          speechSynthesis.onvoiceschanged = () => {
+            state.speechVoice = getRussianVoice();
+          };
+          showSlide(0);
+        }
+
+        init();
+      })();
+    </script>
+  </body>
+</html>
