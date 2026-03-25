@@ -1,0 +1,15 @@
+[
+  {
+    "id": 1,
+    "mediaType": "video",
+    "mediaSrc": "data/video/lesson-1.mp4",
+    "narration": "Текст озвучки для первого слайда",
+    "audioSrc": "data/audio/slide-1.mp3",
+    "quiz": {
+      "type": "multiple-choice",
+      "question": "Ваш вопрос",
+      "options": ["Вариант 1", "Вариант 2", "Вариант 3"],
+      "correctAnswer": "Вариант 2"
+    }
+  }
+]
