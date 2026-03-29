@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Интерактивное видео</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              base: '#09090b',
+              panel: '#111827',
+              accent: '#7c3aed',
+              accentSoft: '#2563eb',
+            },
+          },
+        },
+      };
+    </script>
+  </head>
+  <body class="min-h-screen bg-base text-slate-100">
+    <div id="app" class="mx-auto flex min-h-screen max-w-7xl flex-col px-4 py-4 sm:px-6 lg:px-8">
+      <header class="mb-4 rounded-2xl border border-slate-800 bg-panel/90 px-4 py-3 shadow-xl backdrop-blur">
+        <div class="flex items-center justify-between gap-4">
+          <div>
+            <h1 class="text-lg font-bold tracking-tight sm:text-2xl">Интерактивное видео</h1>
+            <p class="text-xs text-slate-400 sm:text-sm">Обучающий шаблон с локальным контентом</p>
+          </div>
+          <div class="rounded-full bg-slate-800/90 px-4 py-2 text-sm font-semibold text-slate-200" id="progressText">0 из 4</div>
+        </div>
+      </header>
+
+      <section
+        id="startScreen"
+        class="flex flex-1 flex-col items-center justify-center rounded-2xl border border-slate-800 bg-panel p-8 text-center shadow-2xl"
+      >
+        <div class="mb-6 inline-flex h-20 w-20 items-center justify-center rounded-full bg-accent/20 text-4xl">▶️</div>
+        <h2 class="text-2xl font-bold sm:text-3xl">Готовы начать урок?</h2>
+        <p class="mt-3 max-w-xl text-slate-300">
+          Нажмите «Начать обучение», чтобы браузер разрешил автозапуск видео и пользовательской озвучки.
+        </p>
+        <button
+          id="startButton"
+          class="mt-8 rounded-xl bg-gradient-to-r from-accent to-accentSoft px-6 py-3 text-lg font-semibold text-white shadow-lg transition hover:scale-[1.02] hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-accent/70"
+          type="button"
+        >
+          Начать обучение
+        </button>
+      </section>
+
+      <main id="learningScreen" class="hidden flex-1">
+        <div class="grid h-full gap-4 lg:grid-cols-[2fr_1fr]">
+          <section class="relative overflow-hidden rounded-2xl border border-slate-800 bg-panel shadow-2xl">
+            <div id="mediaLoading" class="absolute inset-0 hidden animate-pulse bg-gradient-to-br from-accent/10 to-accentSoft/10"></div>
+            <div id="mediaContainer" class="relative h-[48vh] min-h-[300px] w-full bg-black sm:h-[58vh]"></div>
+            <div class="pointer-events-none absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/85 via-black/60 to-transparent p-4 sm:p-6">
+              <p id="subtitleText" class="text-base font-semibold leading-relaxed text-white drop-shadow sm:text-xl"></p>
+            </div>
+          </section>
+
+          <aside class="flex flex-col rounded-2xl border border-slate-800 bg-panel px-4 py-4 shadow-2xl sm:px-5">
+            <div class="mb-4">
+              <h2 class="text-lg font-semibold text-slate-100">Проверьте понимание</h2>
+              <p id="quizQuestion" class="mt-2 text-base font-semibold text-slate-200"></p>
+            </div>
+            <div id="quizContainer" class="flex-1 space-y-3 text-slate-100"></div>
+            <div id="feedback" class="mt-4 min-h-7 rounded-lg px-3 py-2 text-sm font-medium"></div>
+          </aside>
+        </div>
+      </main>
+
+      <section
+        id="completionScreen"
+        class="hidden flex-1 flex-col items-center justify-center rounded-2xl border border-slate-800 bg-panel p-8 text-center shadow-2xl"
+      >
+        <div class="mb-6 inline-flex h-20 w-20 items-center justify-center rounded-full bg-accent/20 text-4xl">🎉</div>
+        <h2 class="text-2xl font-bold sm:text-3xl">Обучение завершено!</h2>
+        <p class="mt-3 max-w-xl text-slate-300">Вы прошли все слайды. Нажмите кнопку ниже, чтобы пройти материал повторно.</p>
+        <button
+          id="restartButton"
+          class="mt-8 rounded-xl bg-gradient-to-r from-accent to-accentSoft px-6 py-3 text-lg font-semibold text-white shadow-lg transition hover:scale-[1.02] hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-accent/70"
+          type="button"
+        >
+          Начать заново
+        </button>
+      </section>
+
+      <footer class="mt-4">
+        <button
+          id="continueButton"
+          type="button"
+          disabled
+          class="hidden w-full rounded-2xl bg-gradient-to-r from-accent to-accentSoft px-6 py-4 text-lg font-bold text-white shadow-xl transition-all disabled:cursor-not-allowed disabled:opacity-40 enabled:hover:scale-[1.01] enabled:hover:brightness-110"
+        >
+          Продолжить
+        </button>
+      </footer>
+    </div>
+
+    <script type="module">
+      import { AudioNarrationManager } from './js/audio-narration-manager.js';
+
+      (() => {
+        const SLIDES = [
+          {
+            id: 1,
+            mediaType: 'video',
+            mediaSrc: 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4',
+            narration: 'Слайд один. Это короткий видеофрагмент. После его завершения выберите правильный тип медиа.',
+            audioSrc: 'data/audio/slide-1.mp3',
+            quiz: {
+              type: 'multiple-choice',
+              question: 'Какой тип медиа показан на этом слайде?',
+              options: ['Изображение', 'Видео', 'Аудиофайл'],
+              correctAnswer: 'Видео',
+            },
+          },
+          {
+            id: 2,
+            mediaType: 'image',
+            mediaSrc: 'https://images.unsplash.com/photo-1469474968028-56623f02e42e?auto=format&fit=crop&w=1400&q=80',
+            narration: 'Слайд два. Это изображение. В задании ниже выберите ровно два верных утверждения.',
+            audioSrc: 'data/audio/slide-2.mp3',
+            quiz: {
+              type: 'checkbox',
+              question: 'Выберите 2 верных утверждения:',
+              options: ['На слайде изображение', 'Нужно дождаться завершения видео', 'Отвечать можно сразу после загрузки'],
+              correctAnswer: ['На слайде изображение', 'Отвечать можно сразу после загрузки'],
+            },
+          },
+          {
+            id: 3,
+            mediaType: 'image',
+            mediaSrc: 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1400&q=80',
+            narration: 'Слайд три. Введите точный ответ в текстовое поле. Формат требует точного совпадения.',
+            audioSrc: 'data/audio/slide-3.mp3',
+            quiz: {
+              type: 'input',
+              question: 'Введите одним словом тип этого задания:',
+              correctAnswer: 'ввод',
+            },
+          },
+          {
+            id: 4,
+            mediaType: 'image',
+            mediaSrc: 'https://images.unsplash.com/photo-1515879218367-8466d910aaa4?auto=format&fit=crop&w=1400&q=80',
+            narration: 'Финальный слайд. Отличная работа! Подтвердите завершение обучения.',
+            audioSrc: 'data/audio/slide-4.mp3',
+            quiz: {
+              type: 'multiple-choice',
+              question: 'Что означает этот слайд?',
+              options: ['Завершение обучения', 'Нужно вернуться к первому слайду', 'Ошибка загрузки'],
+              correctAnswer: 'Завершение обучения',
+            },
+          },
+        ];
+
+        const narrationManager = new AudioNarrationManager({ lang: 'ru-RU' });
+
+        const state = {
+          currentSlideIndex: 0,
+          canInteractWithQuiz: false,
+          selectedOptions: [],
+          selectedSingleOption: null,
+          inputValue: '',
+          currentMediaElement: null,
+        };
+
+        const elements = {
+          progressText: document.getElementById('progressText'),
+          startScreen: document.getElementById('startScreen'),
+          startButton: document.getElementById('startButton'),
+          learningScreen: document.getElementById('learningScreen'),
+          completionScreen: document.getElementById('completionScreen'),
+          continueButton: document.getElementById('continueButton'),
+          restartButton: document.getElementById('restartButton'),
+          mediaContainer: document.getElementById('mediaContainer'),
+          mediaLoading: document.getElementById('mediaLoading'),
+          subtitleText: document.getElementById('subtitleText'),
+          quizQuestion: document.getElementById('quizQuestion'),
+          quizContainer: document.getElementById('quizContainer'),
+          feedback: document.getElementById('feedback'),
+        };
+
+        const normalize = (value) => String(value).trim().toLowerCase();
+
+        function setFeedback(text, type = 'neutral') {
+          const classMap = {
+            neutral: 'bg-slate-800 text-slate-200',
+            success: 'bg-emerald-900/40 text-emerald-300',
+            error: 'bg-red-900/40 text-red-300',
+            info: 'bg-blue-900/40 text-blue-300',
+          };
+          elements.feedback.className = `mt-4 min-h-7 rounded-lg px-3 py-2 text-sm font-medium transition ${classMap[type]}`;
+          elements.feedback.textContent = text;
+        }
+
+        function stopCurrentMediaAndSpeech() {
+          narrationManager.stop();
+          if (state.currentMediaElement?.tagName === 'VIDEO') {
+            state.currentMediaElement.pause();
+            state.currentMediaElement.currentTime = 0;
+          }
+          state.currentMediaElement = null;
+        }
+
+        function resetQuizState() {
+          state.canInteractWithQuiz = false;
+          state.selectedOptions = [];
+          state.selectedSingleOption = null;
+          state.inputValue = '';
+          elements.continueButton.disabled = true;
+        }
+
+        function updateInteractivityUI() {
+          const controls = elements.quizContainer.querySelectorAll('button, input');
+          controls.forEach((control) => {
+            control.disabled = !state.canInteractWithQuiz;
+            control.classList.toggle('opacity-50', !state.canInteractWithQuiz);
+            control.classList.toggle('cursor-not-allowed', !state.canInteractWithQuiz);
+          });
+        }
+
+        function playNarration(slide) {
+          narrationManager.play({
+            text: slide.narration,
+            audioSrc: slide.audioSrc,
+            onFallback: () => setFeedback('Локальный аудиофайл недоступен. Используется синтез речи.', 'info'),
+          });
+        }
+
+        function buildMedia(slide) {
+          elements.mediaContainer.innerHTML = '';
+          elements.mediaLoading.classList.remove('hidden');
+
+          if (slide.mediaType === 'video') {
+            const video = document.createElement('video');
+            video.src = slide.mediaSrc;
+            video.className = 'h-full w-full object-cover';
+            video.controls = true;
+            video.autoplay = true;
+            video.muted = true;
+            video.playsInline = true;
+            video.preload = 'auto';
+
+            video.addEventListener('canplay', () => {
+              elements.mediaLoading.classList.add('hidden');
+            });
+            video.addEventListener('ended', () => {
+              state.canInteractWithQuiz = true;
+              updateInteractivityUI();
+              setFeedback('Видео завершено. Теперь ответьте на вопрос.', 'info');
+            });
+            video.addEventListener('error', () => {
+              elements.mediaLoading.classList.add('hidden');
+              setFeedback('Ошибка загрузки видео. Повторите запуск слайда.', 'error');
+            });
+
+            elements.mediaContainer.appendChild(video);
+            state.currentMediaElement = video;
+            video.play().catch(() => setFeedback('Нажмите Play на плеере, если автозапуск не сработал.', 'info'));
+            return;
+          }
+
+          const image = document.createElement('img');
+          image.src = slide.mediaSrc;
+          image.alt = 'Иллюстрация слайда';
+          image.className = 'h-full w-full object-cover';
+          image.loading = 'eager';
+          image.addEventListener('load', () => {
+            elements.mediaLoading.classList.add('hidden');
+            state.canInteractWithQuiz = true;
+            updateInteractivityUI();
+          });
+          image.addEventListener('error', () => {
+            elements.mediaLoading.classList.add('hidden');
+            setFeedback('Изображение недоступно. Проверьте URL.', 'error');
+          });
+
+          elements.mediaContainer.appendChild(image);
+          state.currentMediaElement = image;
+        }
+
+        function isAnswerCorrect(slide) {
+          const quiz = slide.quiz;
+          if (quiz.type === 'multiple-choice') return state.selectedSingleOption === quiz.correctAnswer;
+          if (quiz.type === 'checkbox') {
+            const selected = [...state.selectedOptions].sort();
+            const expected = [...quiz.correctAnswer].sort();
+            return JSON.stringify(selected) === JSON.stringify(expected);
+          }
+          if (quiz.type === 'input') return normalize(state.inputValue) === normalize(quiz.correctAnswer);
+          return false;
+        }
+
+        function rerunSlideForRetry() {
+          const current = state.currentSlideIndex;
+          setFeedback('Ответ неверный. Слайд перезапускается для повторного изучения.', 'error');
+          window.setTimeout(() => showSlide(current), 1000);
+        }
+
+        function validateAnswer() {
+          if (!state.canInteractWithQuiz) {
+            setFeedback('Сначала изучите материал слайда.', 'info');
+            return;
+          }
+          const slide = SLIDES[state.currentSlideIndex];
+          if (isAnswerCorrect(slide)) {
+            elements.continueButton.disabled = false;
+            setFeedback('Верно! Теперь нажмите «Продолжить».', 'success');
+            return;
+          }
+          elements.continueButton.disabled = true;
+          rerunSlideForRetry();
+        }
+
+        function createChoiceButton(optionText) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.textContent = optionText;
+          button.dataset.choice = 'true';
+          button.className =
+            'w-full rounded-xl border border-slate-700 bg-slate-900/80 px-4 py-3 text-left text-base font-medium text-slate-100 transition hover:border-accent hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-accent/60';
+          button.addEventListener('click', () => {
+            if (!state.canInteractWithQuiz) return;
+            state.selectedSingleOption = optionText;
+            elements.quizContainer.querySelectorAll('[data-choice]').forEach((item) => item.classList.remove('border-accent', 'bg-accent/20'));
+            button.classList.add('border-accent', 'bg-accent/20');
+            validateAnswer();
+          });
+          return button;
+        }
+
+        function createCheckboxOption(optionText) {
+          const label = document.createElement('label');
+          label.className =
+            'flex cursor-pointer items-center gap-3 rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-3 transition hover:border-accent';
+
+          const checkbox = document.createElement('input');
+          checkbox.type = 'checkbox';
+          checkbox.className = 'h-5 w-5 rounded border-slate-600 bg-slate-800 text-accent focus:ring-accent';
+          checkbox.addEventListener('change', () => {
+            if (!state.canInteractWithQuiz) return;
+            if (checkbox.checked) state.selectedOptions.push(optionText);
+            else state.selectedOptions = state.selectedOptions.filter((value) => value !== optionText);
+          });
+
+          const text = document.createElement('span');
+          text.className = 'text-base font-medium text-slate-100';
+          text.textContent = optionText;
+          label.append(checkbox, text);
+          return label;
+        }
+
+        function createInputBlock() {
+          const wrapper = document.createElement('div');
+          wrapper.className = 'space-y-3';
+
+          const input = document.createElement('input');
+          input.type = 'text';
+          input.placeholder = 'Введите ответ...';
+          input.className =
+            'w-full rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-base text-slate-100 placeholder:text-slate-500 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/50';
+          input.addEventListener('input', (event) => {
+            if (!state.canInteractWithQuiz) return;
+            state.inputValue = event.target.value;
+          });
+
+          const checkButton = document.createElement('button');
+          checkButton.type = 'button';
+          checkButton.className = 'rounded-xl bg-slate-800 px-4 py-2 text-sm font-semibold text-slate-100 transition hover:bg-slate-700';
+          checkButton.textContent = 'Проверить ответ';
+          checkButton.addEventListener('click', validateAnswer);
+
+          wrapper.append(input, checkButton);
+          return wrapper;
+        }
+
+        function createCheckButton() {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'rounded-xl bg-slate-800 px-4 py-2 text-sm font-semibold text-slate-100 transition hover:bg-slate-700';
+          button.textContent = 'Проверить выбранные варианты';
+          button.addEventListener('click', validateAnswer);
+          return button;
+        }
+
+        function buildQuiz(slide) {
+          elements.quizContainer.innerHTML = '';
+          elements.quizQuestion.textContent = slide.quiz.question;
+
+          if (slide.quiz.type === 'multiple-choice') {
+            slide.quiz.options.forEach((option) => elements.quizContainer.appendChild(createChoiceButton(option)));
+          } else if (slide.quiz.type === 'checkbox') {
+            slide.quiz.options.forEach((option) => elements.quizContainer.appendChild(createCheckboxOption(option)));
+            elements.quizContainer.appendChild(createCheckButton());
+          } else if (slide.quiz.type === 'input') {
+            elements.quizContainer.appendChild(createInputBlock());
+          }
+
+          updateInteractivityUI();
+        }
+
+        function showCompletion() {
+          stopCurrentMediaAndSpeech();
+          elements.learningScreen.classList.add('hidden');
+          elements.continueButton.classList.add('hidden');
+          elements.completionScreen.classList.remove('hidden');
+          elements.progressText.textContent = `${SLIDES.length} из ${SLIDES.length}`;
+        }
+
+        function showSlide(index) {
+          if (index < 0 || index >= SLIDES.length) return;
+          stopCurrentMediaAndSpeech();
+          resetQuizState();
+
+          state.currentSlideIndex = index;
+          const slide = SLIDES[index];
+
+          elements.startScreen.classList.add('hidden');
+          elements.completionScreen.classList.add('hidden');
+          elements.learningScreen.classList.remove('hidden');
+          elements.continueButton.classList.remove('hidden');
+          elements.progressText.textContent = `${index + 1} из ${SLIDES.length}`;
+          elements.subtitleText.textContent = slide.narration || '';
+
+          setFeedback(slide.mediaType === 'video' ? 'Досмотрите видео до конца, затем ответьте.' : 'Изучите изображение, затем выполните задание.', 'neutral');
+
+          buildMedia(slide);
+          buildQuiz(slide);
+          playNarration(slide);
+        }
+
+        function goToNextSlide() {
+          if (elements.continueButton.disabled) return;
+          const nextIndex = state.currentSlideIndex + 1;
+          if (nextIndex >= SLIDES.length) {
+            showCompletion();
+            return;
+          }
+          showSlide(nextIndex);
+        }
+
+        function startLearning() {
+          narrationManager.preloadVoices();
+          showSlide(0);
+        }
+
+        function init() {
+          window.speechSynthesis.onvoiceschanged = () => narrationManager.preloadVoices();
+          elements.startButton.addEventListener('click', startLearning);
+          elements.continueButton.addEventListener('click', goToNextSlide);
+          elements.restartButton.addEventListener('click', startLearning);
+        }
+
+        init();
+      })();
+    </script>
+  </body>
+</html>
